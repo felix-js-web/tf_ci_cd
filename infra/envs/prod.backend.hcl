@@ -1,5 +1,5 @@
-# Replace <STATE_BUCKET> with the bootstrap output "state_bucket"
-bucket       = "<STATE_BUCKET>"
+# Replace static-site-tfstate-075452626525 with the bootstrap output "state_bucket"
+bucket       = "static-site-tfstate-075452626525"
 key          = "prod/terraform.tfstate"
 region       = "us-east-1"
 use_lockfile = true
