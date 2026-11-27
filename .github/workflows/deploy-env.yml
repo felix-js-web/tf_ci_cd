@@ -1,0 +1,53 @@
+name: Deploy one environment
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        type: string
+        required: true
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    # Selecting a GitHub Environment gives the OIDC subject "environment:<name>" and enables approvals
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.5
+          terraform_wrapper: false
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          # Environment-scoped variable AWS_ROLE_ARN (set per GitHub Environment)
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: us-east-1
+
+      - name: Terraform apply
+        working-directory: infra
+        run: |
+          terraform init -backend-config=envs/${{ inputs.environment }}.backend.hcl
+          terraform apply -auto-approve -input=false -var-file=envs/${{ inputs.environment }}.tfvars
+          echo "BUCKET=$(terraform output -raw bucket_name)" >> "$GITHUB_ENV"
+          echo "DIST_ID=$(terraform output -raw distribution_id)" >> "$GITHUB_ENV"
+          echo "SITE_URL=$(terraform output -raw site_url)" >> "$GITHUB_ENV"
+
+      - name: Stamp environment and commit into the HTML
+        run: |
+          sed -i "s/__ENVIRONMENT__/${{ inputs.environment }}/; s/__COMMIT_SHA__/${GITHUB_SHA::7}/" site/index.html
+
+      - name: Upload site to S3
+        run: aws s3 sync site/ "s3://${BUCKET}/" --delete
+
+      - name: Invalidate CloudFront cache
+        run: aws cloudfront create-invalidation --distribution-id "$DIST_ID" --paths "/*"
+
+      - name: Summary
+        run: echo "Deployed ${{ inputs.environment }} -> ${SITE_URL}" >> "$GITHUB_STEP_SUMMARY"

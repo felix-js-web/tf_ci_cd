@@ -1,0 +1,658 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Terraform + GitHub Actions + S3 — от нуля до деплоя</title>
+<style>
+/* GitHub-Dark teaching style */
+:root{--bg:#0d1117;--surface:#161b22;--surface2:#21262d;--border:#30363d;--text:#e6edf3;--muted:#8b949e;
+--blue:#58a6ff;--green:#3fb950;--yellow:#d29922;--orange:#ffa657;--purple:#bc8cff;--red:#f85149}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.65 -apple-system,"Segoe UI",Roboto,sans-serif;display:flex}
+/* ---------- sidebar (foldable) ---------- */
+#side{position:sticky;top:0;height:100vh;width:280px;flex:none;overflow:auto;background:var(--surface);border-right:1px solid var(--border);padding:14px;transition:margin .2s}
+body.nomenu #side{margin-left:-280px}
+#side h3{margin:6px 0 10px;font-size:14px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+#side a{display:block;color:var(--text);text-decoration:none;padding:5px 8px;border-radius:6px;font-size:14px}
+#side a:hover{background:var(--surface2);color:var(--blue)}
+#hide{width:100%;margin-bottom:10px}
+#show{position:fixed;left:0;top:50%;z-index:20;display:none;background:var(--blue);color:#000;border:0;border-radius:0 8px 8px 0;padding:10px 8px;cursor:pointer;font-weight:700}
+body.nomenu #show{display:block}
+main{flex:1;min-width:0;max-width:1000px;margin:0 auto;padding:24px 28px 80px}
+button{background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 12px;cursor:pointer;font-size:14px}
+button:hover{border-color:var(--blue)}
+.hero{background:linear-gradient(135deg,#1f2a44,#14301f);border:1px solid var(--border);border-radius:14px;padding:26px;margin-bottom:18px}
+.hero h1{margin:0 0 6px;font-size:30px}
+.hero p{margin:4px 0;color:#c9d1d9}
+.ctrl{display:flex;gap:8px;margin:14px 0;flex-wrap:wrap}
+h2{margin:34px 0 12px;padding:10px 14px;background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--blue);border-radius:8px;font-size:21px;cursor:pointer;user-select:none;display:flex;justify-content:space-between}
+h2::after{content:"▾";color:var(--muted);transition:transform .15s}
+h2.collapsed::after{transform:rotate(-90deg)}
+.sec-body.hidden{display:none}
+h3{margin:22px 0 8px;color:var(--blue);font-size:17px}
+p{margin:8px 0}
+/* ---------- cards ---------- */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px 16px;margin:12px 0}
+.wtf{border-left:4px solid var(--yellow);background:#1c1a10}
+.wtf b.t{color:var(--yellow)}
+.tip{border-left:4px solid var(--green);background:#0f1d14}
+.danger{border-left:4px solid var(--red);background:#1f1113}
+.story{border-left:4px solid var(--purple);background:#17142a}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.tp .persp{border-radius:8px;padding:10px 12px;margin:6px 0}
+.p-child{background:#12251a;border:1px solid #1f6f3a}
+.p-gran{background:#2a2012;border:1px solid #8a5a1a}
+.p-dev{background:#13203a;border:1px solid #1f4f9a}
+table{border-collapse:collapse;width:100%;margin:10px 0;font-size:14.5px}
+th,td{border:1px solid var(--border);padding:7px 10px;text-align:left;vertical-align:top}
+th{background:var(--surface2);position:sticky;top:0}
+code{background:var(--surface2);padding:1px 6px;border-radius:4px;font:13.5px ui-monospace,Menlo,monospace;color:var(--orange)}
+/* white-space:pre is mandatory, otherwise the code collapses to one line */
+.cb{position:relative;margin:10px 0}
+pre{background:#010409;border:1px solid var(--border);border-radius:8px;padding:12px 14px;overflow:auto;white-space:pre;margin:0;font:13px/1.55 ui-monospace,Menlo,monospace;color:#e6edf3}
+.cb .cp{position:absolute;right:8px;top:8px;font-size:12px;padding:3px 8px;opacity:.8}
+.cmt{color:#8b949e;font-style:italic}.prm{color:#3fb950}
+.fname{display:inline-block;background:var(--surface2);border:1px solid var(--border);border-bottom:0;border-radius:6px 6px 0 0;padding:2px 10px;font:12px ui-monospace,Menlo,monospace;color:var(--blue);margin-top:10px}
+.fname+.cb{margin-top:0}
+/* ---------- frames ---------- */
+.frames{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.box{border:2px solid var(--border);border-radius:8px;padding:8px 12px;min-width:120px;text-align:center;font-size:14px;background:var(--surface2)}
+.box small{display:block;color:var(--muted)}
+.b-grey{opacity:.55}.b-yel{border-color:var(--yellow);background:#2a2410}.b-grn{border-color:var(--green);background:#10261a}.b-red{border-color:var(--red);background:#2a1214}.b-blu{border-color:var(--blue);background:#112038}
+.arrow{align-self:center;color:var(--muted);font-size:20px}
+.step{display:flex;gap:12px;margin:12px 0}
+.step>.num{flex:none;width:34px;height:34px;border-radius:50%;background:var(--blue);color:#000;font-weight:700;display:grid;place-items:center}
+.step>div{flex:1;min-width:0}
+.mega{border:3px solid var(--red);background:#2a1214;border-radius:12px;padding:14px 18px;margin:14px 0;font-size:17px}
+.say{border:1px dashed var(--blue);border-radius:10px;padding:10px 14px;margin:10px 0;background:#0e1a2e}
+svg text{font-family:-apple-system,Segoe UI,Roboto,sans-serif}
+@media(max-width:900px){#side{position:fixed;z-index:10;height:100vh}body:not(.nomenu) main{opacity:.4}main{padding:16px}}
+</style>
+</head>
+<body>
+
+<nav id="side">
+  <button id="hide">◀ Скрыть меню (B)</button>
+  <h3>Оглавление</h3>
+  <div id="toc"></div>
+</nav>
+<button id="show">▶ Меню</button>
+
+<main>
+<div class="hero">
+  <h1>🚀 Terraform + GitHub Actions + S3</h1>
+  <p>Один <code>git push</code> → сайт сам выкатывается в <b style="color:#3fb950">DEV</b> → <b style="color:#d29922">TEST</b> → <b style="color:#f85149">PROD</b>. От установки программ до первого деплоя.</p>
+  <p style="color:var(--muted)">Папка проекта: <code>~/PROJECTS/TF_S3_CICD</code></p>
+</div>
+<div class="ctrl" id="ctrl">
+  <button id="expAll">Развернуть всё</button>
+  <button id="colAll">Свернуть всё</button>
+</div>
+
+<!-- ============================================================ -->
+<h2>0. Что мы вообще строим (сначала картинка)</h2>
+<div>
+<div class="story card">
+  <b>📖 История.</b> У тебя есть кафе с тремя залами: <b>репетиционный</b> (DEV — тут можно ломать всё), <b>дегустационный</b> (TEST — приходят свои проверить) и <b>настоящий</b> (PROD — гости платят).
+  Раньше новое меню ты носил в залы руками. Теперь ты кладёшь меню в <b>ящик</b> (GitHub), а <b>робот-официант</b> (GitHub Actions) сам несёт его сначала в репетиционный зал, потом в дегустационный, и в настоящий — только после твоего «ОК».
+  А <b>здания залов</b> строит чертёж (Terraform) — один чертёж, три одинаковых зала.
+</div>
+
+<svg viewBox="0 0 900 360" width="100%" role="img" aria-label="Схема пайплайна">
+  <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8b949e"/></marker></defs>
+  <rect x="10" y="130" width="130" height="80" rx="10" fill="#21262d" stroke="#58a6ff" stroke-width="2"/>
+  <text x="75" y="165" fill="#e6edf3" text-anchor="middle" font-size="15" font-weight="700">👨‍💻 Ты</text>
+  <text x="75" y="187" fill="#8b949e" text-anchor="middle" font-size="12">git push main</text>
+
+  <rect x="190" y="130" width="140" height="80" rx="10" fill="#21262d" stroke="#bc8cff" stroke-width="2"/>
+  <text x="260" y="162" fill="#e6edf3" text-anchor="middle" font-size="15" font-weight="700">GitHub</text>
+  <text x="260" y="184" fill="#8b949e" text-anchor="middle" font-size="12">Actions (робот)</text>
+
+  <path d="M140 170H188" stroke="#8b949e" stroke-width="2" marker-end="url(#ar)"/>
+  <path d="M330 170H378" stroke="#8b949e" stroke-width="2" marker-end="url(#ar)"/>
+  <text x="354" y="160" fill="#8b949e" text-anchor="middle" font-size="11">OIDC</text>
+
+  <!-- three environment bands -->
+  <rect x="380" y="10" width="510" height="100" rx="10" fill="none" stroke="#3fb950" stroke-width="2" stroke-dasharray="6 4"/>
+  <text x="392" y="30" fill="#3fb950" font-size="13" font-weight="700">DEV — авто</text>
+  <rect x="380" y="125" width="510" height="100" rx="10" fill="none" stroke="#d29922" stroke-width="2" stroke-dasharray="6 4"/>
+  <text x="392" y="145" fill="#d29922" font-size="13" font-weight="700">TEST — после DEV</text>
+  <rect x="380" y="240" width="510" height="100" rx="10" fill="none" stroke="#f85149" stroke-width="2" stroke-dasharray="6 4"/>
+  <text x="392" y="260" fill="#f85149" font-size="13" font-weight="700">PROD — после TEST (+ твоё «ОК»)</text>
+
+  <g font-size="12" fill="#e6edf3" text-anchor="middle">
+    <rect x="400" y="42" width="130" height="52" rx="8" fill="#10261a" stroke="#3fb950"/><text x="465" y="64">IAM-роль dev</text><text x="465" y="82" fill="#8b949e">Terraform state</text>
+    <rect x="560" y="42" width="130" height="52" rx="8" fill="#10261a" stroke="#3fb950"/><text x="625" y="64">S3 bucket</text><text x="625" y="82" fill="#8b949e">static-site-dev</text>
+    <rect x="720" y="42" width="150" height="52" rx="8" fill="#10261a" stroke="#3fb950"/><text x="795" y="64">CloudFront</text><text x="795" y="82" fill="#8b949e">https://…cloudfront.net</text>
+
+    <rect x="400" y="157" width="130" height="52" rx="8" fill="#2a2410" stroke="#d29922"/><text x="465" y="179">IAM-роль test</text><text x="465" y="197" fill="#8b949e">Terraform state</text>
+    <rect x="560" y="157" width="130" height="52" rx="8" fill="#2a2410" stroke="#d29922"/><text x="625" y="179">S3 bucket</text><text x="625" y="197" fill="#8b949e">static-site-test</text>
+    <rect x="720" y="157" width="150" height="52" rx="8" fill="#2a2410" stroke="#d29922"/><text x="795" y="179">CloudFront</text><text x="795" y="197" fill="#8b949e">https://…cloudfront.net</text>
+
+    <rect x="400" y="272" width="130" height="52" rx="8" fill="#2a1214" stroke="#f85149"/><text x="465" y="294">IAM-роль prod</text><text x="465" y="312" fill="#8b949e">Terraform state</text>
+    <rect x="560" y="272" width="130" height="52" rx="8" fill="#2a1214" stroke="#f85149"/><text x="625" y="294">S3 bucket</text><text x="625" y="312" fill="#8b949e">static-site-prod</text>
+    <rect x="720" y="272" width="150" height="52" rx="8" fill="#2a1214" stroke="#f85149"/><text x="795" y="294">CloudFront</text><text x="795" y="312" fill="#8b949e">https://…cloudfront.net</text>
+  </g>
+</svg>
+<p style="color:var(--muted)">Что видно глазами: три <b>одинаковых</b> набора (роль → бакет → CloudFront), каждый в своей цветной рамке. Рамки не пересекаются — dev не может залезть в prod.</p>
+
+<h3>Что лежит в папке проекта</h3>
+<div class="frames">
+  <div class="box b-blu"><b>bootstrap/</b><small>1 раз руками:<br>бакет для state,<br>OIDC, роли</small></div>
+  <div class="box b-grn"><b>infra/</b><small>основной чертёж:<br>S3 + CloudFront<br>+ envs/*.tfvars</small></div>
+  <div class="box b-yel"><b>site/</b><small>твой index.html</small></div>
+  <div class="box b-red"><b>.github/workflows/</b><small>3 файла робота</small></div>
+  <div class="box"><b>scripts/</b><small>setup-github.sh</small></div>
+</div>
+</div>
+
+<!-- ============================================================ -->
+<h2>1. Словарь (RU → EN) и «WTF — что это?»</h2>
+<div>
+<table>
+<tr><th>Русский</th><th>English</th><th>На пальцах</th></tr>
+<tr><td>Инфраструктура как код</td><td>Infrastructure as Code (IaC)</td><td>Чертёж здания в текстовом файле, а не клики мышкой в консоли AWS</td></tr>
+<tr><td>Состояние</td><td>state (<code>terraform.tfstate</code>)</td><td>Блокнот Terraform: «что я уже построил»</td></tr>
+<tr><td>Бакет</td><td>S3 bucket</td><td>Папка-хранилище файлов в облаке AWS</td></tr>
+<tr><td>Роль</td><td>IAM role</td><td>Пропуск с правами. Надел — получил права на время</td></tr>
+<tr><td>Раздача сайта</td><td>CDN / CloudFront</td><td>Сеть витрин по миру, показывает копию твоего сайта рядом с гостем</td></tr>
+<tr><td>Окружение</td><td>Environment (dev/test/prod)</td><td>Отдельная копия системы под свою цель</td></tr>
+<tr><td>Пайплайн</td><td>Pipeline / workflow</td><td>Конвейер шагов, который запускается сам</td></tr>
+<tr><td>Развёртывание</td><td>Deploy</td><td>Доставка новой версии в зал</td></tr>
+<tr><td>Инвалидация кэша</td><td>Cache invalidation</td><td>«Выбросьте старое меню с витрин, несите новое»</td></tr>
+</table>
+
+<div class="card wtf"><b class="t">WTF: Terraform?</b> Программа, которая читает твой файл «хочу бакет с такими настройками» и сама зовёт AWS, чтобы сделать именно так. Запустил второй раз — ничего лишнего не создаст, только поправит разницу.</div>
+<div class="card wtf"><b class="t">WTF: <code>plan</code> vs <code>apply</code>?</b> <code>plan</code> = «покажи, что бы ты сделал» (ничего не трогает). <code>apply</code> = «делай». Как примерка и покупка.</div>
+<div class="card wtf"><b class="t">WTF: state и зачем бакет для него?</b> Блокнот должен лежать там, где его увидят и ты, и робот GitHub. Если он только у тебя на ноутбуке — робот решит «ничего не построено» и попытается построить всё заново. Поэтому блокнот лежит в S3. <b>Три окружения = три отдельных блокнота</b> (<code>dev/…</code>, <code>test/…</code>, <code>prod/…</code>).</div>
+<div class="card wtf"><b class="t">WTF: OIDC?</b> Раньше роботу выдавали <b>постоянный ключ</b> от AWS (как ключ от квартиры, который можно украсть). OIDC = <b>одноразовый пропуск</b>: GitHub говорит AWS «я — репозиторий X, окружение prod», AWS проверяет и выдаёт временные права на ~час. Хранить в GitHub нечего.</div>
+<div class="card wtf"><b class="t">WTF: GitHub Environment?</b> Именованная «комната» в настройках репо: у неё свои переменные и можно включить «спросить человека перед входом» (approval). Так prod не поедет без твоего клика.</div>
+<div class="card wtf"><b class="t">WTF: OAC (Origin Access Control)?</b> Бакет закрыт на замок для всех. Ключ есть только у твоего CloudFront. Гость ходит к витрине, витрина — в закрытый склад.</div>
+<div class="card wtf"><b class="t">WTF: tfvars?</b> Файл с «ручками настройки» для чертежа. <code>dev.tfvars</code> говорит <code>environment = "dev"</code>. Чертёж один, ручки разные.</div>
+<div class="card wtf"><b class="t">WTF: jq?</b> Утилита для чтения JSON из терминала — «grep для JSON». Скрипт <code>setup-github.sh</code> берёт ей один ARN роли из ответа Terraform: <code>echo "$ROLES_JSON" | jq -r .dev</code> (<code>.dev</code> = «значение по ключу dev», <code>-r</code> = без кавычек). На маке <code>jq</code> уже может стоять в <code>/usr/bin/jq</code>.</div>
+<div class="card wtf"><b class="t">WTF: uv / uvx?</b> Быстрый запускатор Python-программ («npx для Python»). Нужен <b>только</b> для двух MCP-серверов из раздела 10: <code>uvx пакет</code> скачивает программу, запускает в изоляции, ничего не засоряет. Для самого пайплайна не нужен.</div>
+<div class="card wtf"><b class="t">WTF: SSO start URL?</b> Адрес твоей страницы входа в AWS (AWS access portal URL, вида <code>https://d-xxxxxxxxxx.awsapps.com/start</code>). Берётся в консоли: <b>IAM Identity Center → Settings</b>. Пример из документации (<code>d-1234567890</code>) — фейк, с ним будет ошибка <code>InvalidRequestException</code>.</div>
+
+<div class="card tp">
+<b>🧒🧓👴 Один и тот же пайплайн тремя голосами</b>
+<div class="persp p-child">🧒 «Я кладу рисунок в ящик — и он сам появляется на трёх стенах. Сначала на пробной, потом на проверочной, а на главную — когда папа кивнёт.»</div>
+<div class="persp p-gran">🧓 «Как бабушкин пирог: сначала пробуем кусочек (dev), потом зовём соседей (test), и только потом на праздничный стол (prod).»</div>
+<div class="persp p-dev">👴 «Push в main триггерит workflow. Каждая job берёт OIDC-токен, assume-ит окружение-специфичную роль, делает <code>terraform apply</code> с отдельным remote state, синкает <code>site/</code> в приватный S3 и инвалидирует CloudFront. Gate на prod через required reviewers.»</div>
+</div>
+</div>
+
+<!-- ============================================================ -->
+<h2>2. Установка программ (macOS)</h2>
+<div>
+<p>Нужно 5 вещей. Все ставятся через <b>Homebrew</b> (менеджер программ для Mac, как App Store для терминала).</p>
+
+<div class="step"><div class="num">1</div><div><b>Homebrew</b> (если ещё нет)
+<div class="cb"><pre># check if installed
+brew --version
+# if not, install
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"</pre></div></div></div>
+
+<div class="step"><div class="num">2</div><div><b>Terraform</b> (через официальный tap HashiCorp)
+<div class="cb"><pre>brew tap hashicorp/tap
+brew install hashicorp/tap/terraform
+terraform -version      # need 1.10 or newer (S3 native state locking)</pre></div></div></div>
+
+<div class="step"><div class="num">3</div><div><b>AWS CLI</b> (у тебя уже стоит: <code>/opt/homebrew/bin/aws</code>)
+<div class="cb"><pre>aws --version           # need v2
+# if missing:
+brew install awscli</pre></div></div></div>
+
+<div class="step"><div class="num">4</div><div><b>GitHub CLI</b> + <b>jq</b> (jq нужен скрипту настройки)
+<div class="cb"><pre>brew install gh jq
+gh --version</pre></div></div></div>
+
+<div class="step"><div class="num">5</div><div><b>uv</b> (нужен только для MCP-серверов из раздела 10)
+<div class="cb"><pre>brew install uv</pre></div></div></div>
+
+<div class="card tip">✅ <b>Проверка одной командой:</b>
+<div class="cb"><pre>for tool in git terraform aws gh jq; do printf "%-10s" $tool; command -v $tool || echo MISSING; done</pre></div>
+Если рядом с каждым именем путь — всё стоит.</div>
+</div>
+
+<!-- ============================================================ -->
+<h2>3. AWS: аккаунт и вход из терминала</h2>
+<div>
+<div class="mega">🔴 <b>Главная ловушка:</b> не работай под <b>root</b>-пользователем AWS. Root = ключ от всего здания и банка. Заведи обычного админа через IAM Identity Center (SSO).</div>
+
+<h3>Вариант A (рекомендую): SSO</h3>
+<p>В консоли AWS: <b>IAM Identity Center</b> → Enable → создай пользователя → дай ему право <code>AdministratorAccess</code> на твой аккаунт. Потом в терминале:</p>
+<div class="cb"><pre># one-time wizard
+aws configure sso --profile felix
+#   SSO session name   : felix-session          (NO spaces!)
+#   SSO start URL      : your REAL portal URL   (IAM Identity Center -> Settings)
+#   SSO region         : us-east-1              (region where Identity Center is enabled)
+#   registration scopes: press Enter            (sso:account:access)
+#   then pick your account + AdministratorAccess
+#   CLI default region : us-east-1
+#   output format      : json
+
+# every working day (opens browser)
+aws sso login --profile felix
+
+# tell terraform / aws cli which profile to use in THIS terminal
+export AWS_PROFILE=felix
+export AWS_REGION=us-east-1
+
+# proof that it works: prints your account id
+aws sts get-caller-identity</pre></div>
+
+<h3>Вариант B: если SSO нет, а есть обычный IAM-пользователь</h3>
+<div class="cb"><pre>aws configure --profile felix     # asks Access Key ID / Secret / region
+export AWS_PROFILE=felix
+aws sts get-caller-identity</pre></div>
+
+<div class="card tip">Ответ <code>aws sts get-caller-identity</code> должен показать <b>Account</b> с 12 цифрами. Запомни: этот терминал = твои права. Они нужны <b>только для bootstrap</b> (раздел 4). Дальше деплоит робот.</div>
+</div>
+
+<!-- ============================================================ -->
+<h2>4. Bootstrap — один раз руками</h2>
+<div>
+<div class="card tip">⚡ <b>Быстрый путь — одна команда на всё (разделы 4 + 5 + первый деплой):</b>
+<div class="cb"><pre>aws sso login --profile felix
+gh auth login                                  # one time, browser
+cd ~/PROJECTS/TF_S3_CICD
+GITHUB_OWNER=felix-js-web ./scripts/go.sh      # repo felix-js-web/tf_ci_cd, private
+# ./scripts/go.sh my-repo --public             # custom name / public repo</pre></div>
+Всё уже подставлено: <code>felix-js-web/tf_ci_cd</code>. Ниже — те же шаги по одному, чтобы понимать, что происходит.</div>
+<div class="story card">📖 <b>Курица и яйцо.</b> Робот хочет хранить «блокнот» в S3-бакете и входить по одноразовому пропуску. Но бакета и пропускной системы ещё нет. Их нельзя построить самим роботом — он ещё не может войти. Поэтому <b>один раз</b> строишь их сам. Это и есть bootstrap.</div>
+
+<p>Что создаст <code>bootstrap/main.tf</code>:</p>
+<div class="frames">
+  <div class="box b-blu">🪣 S3 для state<small>версии + шифрование</small></div>
+  <div class="box b-blu">🔑 GitHub OIDC provider<small>«доверяю GitHub»</small></div>
+  <div class="box b-grn">🎫 role dev</div>
+  <div class="box b-yel">🎫 role test</div>
+  <div class="box b-red">🎫 role prod</div>
+</div>
+
+<div class="cb"><pre>cd ~/PROJECTS/TF_S3_CICD/bootstrap
+terraform init
+terraform plan  -var github_repo=felix-js-web/tf_ci_cd
+terraform apply -var github_repo=felix-js-web/tf_ci_cd     # type "yes"</pre></div>
+
+<div class="card danger">Здесь уже стоит твой репозиторий: <code>felix-js-web/tf_ci_cd</code> (формат <code>логин/имя_репо</code>). Роли привязаны к этой строке. Ошибся — робот получит <code>Not authorized to perform sts:AssumeRoleWithWebIdentity</code>.</div>
+
+<p>В конце Terraform напечатает <b>outputs</b>:</p>
+<div class="cb"><pre>state_bucket     = "static-site-tfstate-123456789012"
+deploy_role_arns = {
+  dev  = "arn:aws:iam::123456789012:role/static-site-deploy-dev"
+  test = "arn:aws:iam::123456789012:role/static-site-deploy-test"
+  prod = "arn:aws:iam::123456789012:role/static-site-deploy-prod"
+}</pre></div>
+<div class="card tip">💡 state самого bootstrap остаётся локально (<code>bootstrap/terraform.tfstate</code>). Не удаляй этот файл, пока не закончишь с проектом — иначе не сможешь потом снести всё командой <code>destroy</code> (раздел 11).</div>
+</div>
+
+<!-- ============================================================ -->
+<h2>5. GitHub: репозиторий, окружения, переменные</h2>
+<div>
+<div class="step"><div class="num">1</div><div><b>Войти в GitHub из терминала</b>
+<div class="cb"><pre>gh auth login          # choose: GitHub.com → HTTPS → Login with a web browser
+gh auth status</pre></div></div></div>
+
+<div class="step"><div class="num">2</div><div><b>Создать репозиторий и залить код</b>
+<div class="cb"><pre>cd ~/PROJECTS/TF_S3_CICD
+git init -b main
+git add .
+git commit -m "Initial commit: terraform + github actions + s3 site"
+gh repo create tf_ci_cd --private --source=. --remote=origin   # NO --push yet</pre></div>
+<span style="color:var(--muted)">Пока не пушим: сначала надо вписать имя бакета (шаг 3), иначе первый push запустит робота с сырыми файлами.</span></div></div>
+
+<div class="step"><div class="num">3</div><div><b>Скрипт делает всю рутину</b> (вписывает имя бакета в <code>backend.hcl</code>, создаёт 3 окружения, ставит переменные <code>AWS_ROLE_ARN</code>)
+<div class="cb"><pre>./scripts/setup-github.sh felix-js-web/tf_ci_cd</pre></div>
+Что внутри, если делать руками:
+<div class="cb"><pre># create an environment
+gh api -X PUT repos/felix-js-web/tf_ci_cd/environments/prod
+
+# set the role ARN for that environment
+gh variable set AWS_ROLE_ARN --env prod --repo felix-js-web/tf_ci_cd \
+  --body "arn:aws:iam::123456789012:role/static-site-deploy-prod"
+
+# repo-wide variable used by pull-request plans
+gh variable set AWS_ROLE_ARN_DEV --repo felix-js-web/tf_ci_cd --body "arn:...:role/static-site-deploy-dev"</pre></div></div></div>
+
+<div class="step"><div class="num">4</div><div><b>Кнопка «одобрить» для prod</b> (человек должен кликнуть)
+<p>GitHub → репо → <b>Settings → Environments → prod → Required reviewers</b> → добавь себя → Save. То же самое можно для <code>test</code>.</p>
+<div class="card danger">⚠️ Required reviewers на <b>приватном</b> репо работают только на платных планах (Team/Enterprise). На бесплатном — сделай репо <b>public</b> или пропусти approval (тогда prod поедет сам после test).</div></div></div>
+
+<div class="step"><div class="num">5</div><div><b>Закоммитить правки скрипта и запушить</b>
+<div class="cb"><pre>git add -A
+git commit -m "Set state bucket name"
+git push -u origin main</pre></div></div></div>
+</div>
+
+<!-- ============================================================ -->
+<h2>6. Первый деплой: смотрим, как едет</h2>
+<div>
+<div class="cb"><pre>gh run list --limit 3          # list the latest runs
+gh run watch                   # live progress; pick the run when asked
+# or just open it in the browser:
+gh run view --web</pre></div>
+
+<h3>Что ты увидишь (кадры по шагам)</h3>
+<div class="frames">
+  <div class="box b-yel">1. dev<small>🟡 идёт</small></div><span class="arrow">→</span>
+  <div class="box b-grey">2. test<small>⚪ ждёт dev</small></div><span class="arrow">→</span>
+  <div class="box b-grey">3. prod<small>⚪ ждёт test</small></div>
+</div>
+<div class="frames">
+  <div class="box b-grn">1. dev<small>🟢 готово</small></div><span class="arrow">→</span>
+  <div class="box b-yel">2. test<small>🟡 идёт</small></div><span class="arrow">→</span>
+  <div class="box b-grey">3. prod<small>⚪ ждёт</small></div>
+</div>
+<div class="frames">
+  <div class="box b-grn">1. dev<small>🟢</small></div><span class="arrow">→</span>
+  <div class="box b-grn">2. test<small>🟢</small></div><span class="arrow">→</span>
+  <div class="box b-blu">3. prod<small>🔵 ждёт твоего «Approve»</small></div>
+</div>
+<div class="frames">
+  <div class="box b-grn">1. dev<small>🟢</small></div><span class="arrow">→</span>
+  <div class="box b-grn">2. test<small>🟢</small></div><span class="arrow">→</span>
+  <div class="box b-grn">3. prod<small>🟢 всё!</small></div>
+</div>
+<p style="color:var(--muted)">Правило цвета: ⚪ ждёт предыдущего → 🟡 идёт → 🟢 успех / 🔴 упал (следующие этапы не стартуют). 🔵 = стоит на ручном одобрении.</p>
+
+<h3>Каждый этап внутри — 5 шагов</h3>
+<div class="frames">
+  <div class="box">① Войти в AWS<small>OIDC → роль env</small></div><span class="arrow">→</span>
+  <div class="box">② terraform apply<small>бакет + CloudFront</small></div><span class="arrow">→</span>
+  <div class="box">③ Вписать env и SHA в HTML</div><span class="arrow">→</span>
+  <div class="box">④ aws s3 sync<small>загрузить site/</small></div><span class="arrow">→</span>
+  <div class="box">⑤ Invalidate<small>сбросить кэш</small></div>
+</div>
+
+<h3>Открыть сайт</h3>
+<div class="cb"><pre># URL is printed in each run's summary. Or from terraform:
+cd infra
+terraform init -reconfigure -backend-config=envs/dev.backend.hcl
+terraform output site_url
+curl -s $(terraform output -raw site_url) | grep -E "Environment|Commit"</pre></div>
+<div class="card tip">На странице увидишь <code>Environment: dev</code> и короткий хеш коммита. В test будет <code>test</code>, в prod — <code>prod</code>. Первый CloudFront создаётся 3–10 минут — это нормально.</div>
+</div>
+
+<!-- ============================================================ -->
+<h2>7. Как устроены файлы (читаем по кусочкам)</h2>
+<div>
+<h3>7.1 Один чертёж — три окружения</h3>
+<p>Окружение — это просто <b>переменная</b> <code>environment</code>. Она попадает в имя бакета:</p>
+<div class="frames">
+  <div class="box b-grn"><code>dev.tfvars</code><small>environment = "dev"</small></div><span class="arrow">→</span>
+  <div class="box"><code>main.tf</code><small>"${var.project}-${var.environment}-${account}"</small></div><span class="arrow">→</span>
+  <div class="box b-grn">static-site-<b>dev</b>-123456789012</div>
+</div>
+<div class="frames">
+  <div class="box b-red"><code>prod.tfvars</code><small>environment = "prod"</small></div><span class="arrow">→</span>
+  <div class="box"><code>main.tf</code><small>тот же файл!</small></div><span class="arrow">→</span>
+  <div class="box b-red">static-site-<b>prod</b>-123456789012</div>
+</div>
+<p>А блокнот state для каждого свой: <code>-backend-config=envs/prod.backend.hcl</code> указывает <code>key = "prod/terraform.tfstate"</code>.</p>
+
+<h3>7.2 Шесть замков на бакете</h3>
+<table>
+<tr><th>#</th><th>Замок</th><th>От чего защищает</th></tr>
+<tr><td>1</td><td>Public Access Block (4 флага)</td><td>Случайно сделать бакет публичным</td></tr>
+<tr><td>2</td><td>Bucket policy: только свой CloudFront</td><td>Прямое чтение в обход CDN</td></tr>
+<tr><td>3</td><td>Deny без TLS (<code>aws:SecureTransport</code>)</td><td>Передача по http</td></tr>
+<tr><td>4</td><td>Шифрование AES256</td><td>Данные «на диске» читаемы</td></tr>
+<tr><td>5</td><td>Versioning</td><td>Затёр файл — вернул прошлую версию</td></tr>
+<tr><td>6</td><td>BucketOwnerEnforced</td><td>Хаос с ACL-правами</td></tr>
+</table>
+
+<h3>7.3 Кто что может (матрица прав)</h3>
+<table>
+<tr><th>Кто</th><th>dev бакет/state</th><th>test бакет/state</th><th>prod бакет/state</th></tr>
+<tr><td>Роль dev</td><td>🟢 да</td><td>🔴 нет</td><td>🔴 нет</td></tr>
+<tr><td>Роль test</td><td>🔴 нет</td><td>🟢 да</td><td>🔴 нет</td></tr>
+<tr><td>Роль prod</td><td>🔴 нет</td><td>🔴 нет</td><td>🟢 да</td></tr>
+<tr><td>Pull request (fork или ветка)</td><td>🟡 только plan через dev</td><td>🔴</td><td>🔴</td></tr>
+</table>
+
+<h3>7.4 Три файла робота</h3>
+<table>
+<tr><th>Файл</th><th>Когда запускается</th><th>Что делает</th></tr>
+<tr><td><code>ci.yml</code></td><td>Pull request</td><td><code>fmt</code> + <code>validate</code> + <code>plan</code> на dev. Ничего не меняет.</td></tr>
+<tr><td><code>deploy.yml</code></td><td>Push в <code>main</code> или кнопка вручную</td><td>Вызывает <code>deploy-env.yml</code> три раза: dev → test → prod (<code>needs:</code> = цепочка)</td></tr>
+<tr><td><code>deploy-env.yml</code></td><td>Его зовёт deploy.yml</td><td>Одна «функция» с параметром <code>environment</code>: apply → sync → invalidate</td></tr>
+</table>
+<div class="say">🎤 <b>Скажи вслух:</b> «Один reusable workflow на окружение, параметризованный GitHub Environment. Environment даёт OIDC subject <code>environment:prod</code>, а роль в AWS доверяет ровно этому subject. Approval — это protection rule на environment».</div>
+
+<h3>7.5 Ключевой кусок: доверие AWS к GitHub</h3>
+<div class="fname">bootstrap/main.tf (фрагмент)</div>
+<div class="cb"><pre># Only a job running in repo X, environment "prod" may assume the prod role
+Condition = {
+  StringEquals = { "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com" }
+  StringLike   = { "token.actions.githubusercontent.com:sub" = "repo:felix-js-web/tf_ci_cd:environment:prod" }
+}</pre></div>
+<p>Токен GitHub несёт поле <code>sub</code> (subject = «кто я»). Строка должна совпасть <b>символ в символ</b>. Любая опечатка в имени репо или окружения = отказ.</p>
+</div>
+
+<!-- ============================================================ -->
+<h2>8. Каждый день: правка → коммит → сайт обновился</h2>
+<div>
+<div class="cb"><pre># 1. edit the page
+open site/index.html
+
+# 2. make a branch, push, open a PR → CI runs terraform plan
+git switch -c change-title
+git commit -am "Change title"
+git push -u origin change-title
+gh pr create --fill
+
+# 3. merge → deploy.yml rolls dev → test → prod
+gh pr merge --squash --delete-branch
+gh run watch</pre></div>
+
+<h3>Нужно задеплоить только в один env?</h3>
+<p>Кнопка: GitHub → Actions → Deploy → <b>Run workflow</b>. Либо из терминала:</p>
+<div class="cb"><pre>gh workflow run deploy.yml</pre></div>
+<div class="card wtf"><b class="t">Это раскатает все три env подряд.</b> Если нужен hot-fix только на dev — сделай отдельную ветку и временно меняй <code>deploy.yml</code>. Либо скажи мне, добавлю input «какой env».</div>
+
+<h3>⏪ Откат (rollback)</h3>
+<div class="cb"><pre># simplest: revert the bad commit, pipeline redeploys the old page
+git revert HEAD
+git push
+
+# emergency: restore previous S3 object version by hand
+aws s3api list-object-versions --bucket static-site-prod-123456789012 --prefix index.html</pre></div>
+</div>
+
+<!-- ============================================================ -->
+<h2>9. Локально: сам запускай terraform</h2>
+<div>
+<div class="cb"><pre>cd ~/PROJECTS/TF_S3_CICD/infra
+export AWS_PROFILE=felix
+
+# format and check syntax (CI also does this)
+terraform fmt -recursive
+terraform init -backend-config=envs/dev.backend.hcl
+terraform validate
+
+# preview and read it carefully
+terraform plan -var-file=envs/dev.tfvars
+
+# switch to another environment: the -reconfigure flag swaps the state file
+terraform init -reconfigure -backend-config=envs/test.backend.hcl
+terraform plan -var-file=envs/test.tfvars</pre></div>
+<div class="mega">🔴 <b>Самая частая ошибка:</b> сделал <code>init</code> на dev, а <code>plan</code> запустил с <code>prod.tfvars</code>. Terraform решит, что dev-бакет «надо переименовать в prod». <b>Пара всегда одна:</b> <code>backend-config=envs/X.backend.hcl</code> ↔ <code>var-file=envs/X.tfvars</code>.</div>
+
+<h3>Только посмотреть сайт локально</h3>
+<div class="cb"><pre>cd site && python3 -m http.server 8080     # open http://localhost:8080</pre></div>
+</div>
+
+<!-- ============================================================ -->
+<h2>10. MCP-серверы: чтобы Claude помогал с AWS и Terraform</h2>
+<div>
+<div class="story card">📖 <b>MCP</b> (Model Context Protocol) = «розетки», в которые можно воткнуть Claude Code. Воткнул розетку «документация AWS» — Claude читает свежие доки вместо догадок. Воткнул «Terraform» — знает актуальные версии провайдеров. Воткнул «GitHub» — смотрит твои PR и упавшие запуски.</div>
+
+<div class="mega">🔴 <b>Правило безопасности:</b> MCP, который умеет <b>менять</b> AWS, — это Claude с твоим админским ключом. Для начала ставь только <b>read-only / документацию</b>. Деплой пусть делает pipeline, а не чат.</div>
+
+<table>
+<tr><th>MCP</th><th>Зачем</th><th>Риск</th></tr>
+<tr><td>AWS Documentation</td><td>Читает актуальные доки AWS</td><td>🟢 нет доступа к аккаунту</td></tr>
+<tr><td>Terraform (HashiCorp)</td><td>Реестр провайдеров, модулей, актуальные аргументы ресурсов</td><td>🟢 ходит в публичный реестр</td></tr>
+<tr><td>AWS Terraform (awslabs)</td><td>Подсказки по best practices, проверка Checkov</td><td>🟡 ничего не применяет</td></tr>
+<tr><td>GitHub</td><td>Читает репо, PR, упавшие запуски Actions</td><td>🟡 зависит от прав токена</td></tr>
+<tr><td>AWS API / CCAPI</td><td>Реально трогает ресурсы в аккаунте</td><td>🔴 пока не ставь, или только с read-only профилем</td></tr>
+</table>
+
+<h3>Команды установки</h3>
+<div class="cb"><pre># 1) AWS documentation (needs uv from section 2)
+claude mcp add aws-docs -- uvx awslabs.aws-documentation-mcp-server@latest
+
+# 2) AWS Terraform best-practices server
+claude mcp add aws-terraform -- uvx awslabs.terraform-mcp-server@latest
+
+# 3) HashiCorp Terraform registry server (needs Docker running)
+claude mcp add terraform -- docker run -i --rm hashicorp/terraform-mcp-server
+
+# 4) GitHub (remote server; uses your gh login as the token)
+claude mcp add --transport http github https://api.githubcopilot.com/mcp/ \
+  --header "Authorization: Bearer $(gh auth token)"
+
+# check what is connected
+claude mcp list</pre></div>
+<div class="card danger">Имена пакетов и флаги MCP-серверов меняются быстро. Если команда не сработала — спроси меня «обнови команды MCP», я сверю с актуальными доками. Плюс: после добавления MCP перезапусти Claude Code (<code>/exit</code> и снова <code>claude</code>).</div>
+
+<h3>Если всё-таки нужен AWS-доступ — безопасный профиль</h3>
+<div class="cb"><pre># a profile that can only READ: create it via SSO with the ReadOnlyAccess permission set
+aws configure sso --profile felix-readonly
+export AWS_PROFILE=felix-readonly</pre></div>
+
+<h3>Что у Claude спросить после этого</h3>
+<div class="card">
+• «Почему падает <code>gh run</code> последнего деплоя? Посмотри логи.»<br>
+• «Проверь <code>infra/main.tf</code> на best practices S3 и CloudFront.»<br>
+• «Какая последняя версия AWS-провайдера и что поменялось в <code>aws_cloudfront_distribution</code>?»<br>
+• «Добавь custom-домен и сертификат ACM для prod.»
+</div>
+</div>
+
+<!-- ============================================================ -->
+<h2>11. Типичные ошибки → что делать</h2>
+<div>
+<table>
+<tr><th>Что видишь</th><th>Почему</th><th>Лечение</th></tr>
+<tr><td><code>Not authorized to perform sts:AssumeRoleWithWebIdentity</code></td><td>Строка <code>sub</code> не совпала: не то имя репо, нет окружения, пушишь не из main</td><td>Проверь <code>github_repo</code> в bootstrap, имя Environment (строго <code>dev</code>/<code>test</code>/<code>prod</code>), перезапусти <code>terraform apply</code> в bootstrap</td></tr>
+<tr><td><code>Credentials could not be loaded</code> в Actions</td><td>Не заданы переменные или забыл <code>permissions: id-token: write</code></td><td><code>gh variable list --env dev</code>; проверь, что <code>AWS_ROLE_ARN</code> есть</td></tr>
+<tr><td><code>bucket "&lt;STATE_BUCKET&gt;" … does not exist</code></td><td>Не вписал имя бакета в backend.hcl</td><td><code>./scripts/setup-github.sh owner/repo</code> и закоммить</td></tr>
+<tr><td><code>BucketAlreadyExists</code></td><td>Имена бакетов уникальны на весь мир</td><td>Смени <code>project</code> в <code>variables.tf</code> и в bootstrap</td></tr>
+<tr><td><code>Unsupported argument "use_lockfile"</code></td><td>Terraform старше 1.10</td><td><code>brew upgrade hashicorp/tap/terraform</code>; в workflow версия уже 1.10.5</td></tr>
+<tr><td>Сайт отдаёт <b>403 AccessDenied</b> (XML)</td><td>CloudFront ещё разворачивается (≤10 мин) или нет <code>index.html</code> в бакете</td><td>Подожди; проверь <code>aws s3 ls s3://BUCKET/</code></td></tr>
+<tr><td>Видишь старую версию сайта</td><td>Кэш CloudFront</td><td>Шаг invalidate должен быть в логе; руками: <code>aws cloudfront create-invalidation --distribution-id ID --paths "/*"</code></td></tr>
+<tr><td>Run висит «Waiting»</td><td>Ждёт approval на environment</td><td>Открой run → <b>Review deployments</b> → Approve</td></tr>
+<tr><td><code>Error acquiring the state lock</code></td><td>Предыдущий запуск оборвался</td><td>Подожди минуту; потом <code>terraform force-unlock ID</code> (ID из ошибки)</td></tr>
+</table>
+</div>
+
+<!-- ============================================================ -->
+<h2>12. Деньги и уборка</h2>
+<div>
+<div class="card">
+<b>Сколько стоит?</b> Для пустой странички — копейки: S3 хранение гигабайта ≈ центы, CloudFront первый 1 ТБ/мес трафика в бесплатном уровне, IAM и OIDC бесплатны. Три окружения почти не отличаются от одного по цене. Но <b>поставь бюджет-алерт</b>: AWS Console → Billing → Budgets → Create budget ($5).
+</div>
+
+<h3>Снести всё (когда наигрался)</h3>
+<div class="cb"><pre>cd ~/PROJECTS/TF_S3_CICD/infra
+export AWS_PROFILE=felix
+
+# order matters: sites first, bootstrap last
+for env in prod test dev; do
+  terraform init -reconfigure -backend-config=envs/$env.backend.hcl
+  terraform destroy -var-file=envs/$env.tfvars       # type "yes"
+done
+
+# prod/test buckets keep objects → empty them first if destroy complains
+aws s3 rm s3://static-site-prod-123456789012 --recursive
+
+cd ../bootstrap
+# the state bucket has versioning: empty ALL versions in the AWS console, then:
+terraform destroy -var github_repo=felix-js-web/tf_ci_cd</pre></div>
+</div>
+
+<!-- ============================================================ -->
+<h2>13. 🔒 По памяти — с закрытыми глазами</h2>
+<div>
+<div class="card tip">
+<b>Одна фраза:</b> «<i>Bootstrap руками один раз → роли с одноразовым пропуском → push → dev → test → prod → sync + invalidate.</i>»
+</div>
+<div class="cb"><pre># ---- install (once) ----
+brew tap hashicorp/tap && brew install hashicorp/tap/terraform awscli gh jq uv
+
+# ---- login ----
+aws sso login --profile felix &amp;&amp; export AWS_PROFILE=felix
+gh auth login
+
+# ---- bootstrap (once) ----
+cd bootstrap &amp;&amp; terraform init &amp;&amp; terraform apply -var github_repo=felix-js-web/tf_ci_cd
+
+# ---- wire GitHub (once) ----
+cd .. &amp;&amp; git init -b main &amp;&amp; git add . &amp;&amp; git commit -m init
+gh repo create felix-js-web/tf_ci_cd --private --source=.
+./scripts/setup-github.sh felix-js-web/tf_ci_cd
+git add -A &amp;&amp; git commit -m "state bucket" &amp;&amp; git push -u origin main
+
+# ---- every day ----
+edit site/index.html → git commit → git push → gh run watch</pre></div>
+<div class="say">🎤 <b>Скажи вслух на собеседовании:</b> «Три окружения — один Terraform-код, разные tfvars и отдельный remote state на каждое. Доступ из GitHub Actions в AWS — через OIDC с ролью на окружение, без долгоживущих ключей. Бакет приватный, читает только CloudFront через OAC. Деплой сайта — sync в S3 плюс инвалидация кэша, prod за ручным approval».</div>
+</div>
+
+</main>
+
+<script>
+/* ---------- code blocks: copy button + comment colouring ---------- */
+document.querySelectorAll('.cb').forEach(function(block){
+  var pre = block.querySelector('pre');
+  var raw = pre.textContent;
+  pre.innerHTML = pre.innerHTML.split('\n').map(function(line){
+    var idx = line.search(/(^|\s)#\s/);
+    if (line.trim().indexOf('#') === 0) return '<span class="cmt">' + line + '</span>';
+    return line;
+  }).join('\n');
+  var btn = document.createElement('button');
+  btn.className = 'cp'; btn.textContent = 'копировать';
+  btn.onclick = function(){
+    navigator.clipboard.writeText(raw).then(function(){ btn.textContent = 'ок ✓'; setTimeout(function(){ btn.textContent = 'копировать'; }, 1200); });
+  };
+  block.appendChild(btn);
+});
+
+/* ---------- collapsible h2 sections + table of contents ---------- */
+var toc = document.getElementById('toc');
+document.querySelectorAll('main h2').forEach(function(h, i){
+  var body = h.nextElementSibling;
+  body.classList.add('sec-body');
+  h.id = 's' + i;
+  h.addEventListener('click', function(){
+    h.classList.toggle('collapsed');
+    body.classList.toggle('hidden');
+  });
+  var a = document.createElement('a');
+  a.href = '#s' + i; a.textContent = h.textContent;
+  a.onclick = function(){ h.classList.remove('collapsed'); body.classList.remove('hidden'); };
+  toc.appendChild(a);
+});
+function setAll(collapse){
+  document.querySelectorAll('main h2').forEach(function(h){
+    h.classList.toggle('collapsed', collapse);
+    h.nextElementSibling.classList.toggle('hidden', collapse);
+  });
+}
+document.getElementById('expAll').onclick = function(){ setAll(false); };
+document.getElementById('colAll').onclick = function(){ setAll(true); };
+
+/* ---------- foldable sidebar (button, tab, key B) ---------- */
+function toggleMenu(){ document.body.classList.toggle('nomenu'); }
+document.getElementById('hide').onclick = toggleMenu;
+document.getElementById('show').onclick = toggleMenu;
+document.addEventListener('keydown', function(e){
+  if ((e.key === 'b' || e.key === 'B') && !e.metaKey && !e.ctrlKey && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) toggleMenu();
+});
+</script>
+</body>
+</html>

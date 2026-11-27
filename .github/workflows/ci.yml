@@ -1,0 +1,34 @@
+name: CI
+
+# Pull requests: check formatting, validate, and plan against dev. Nothing is applied.
+on:
+  pull_request:
+    paths: ["infra/**", "site/**", ".github/workflows/**"]
+
+permissions:
+  id-token: write   # OIDC token for AWS
+  contents: read
+
+jobs:
+  terraform-plan:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.5
+
+      - run: terraform fmt -check -recursive
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN_DEV }}
+          aws-region: us-east-1
+
+      - run: terraform init -backend-config=envs/dev.backend.hcl
+      - run: terraform validate
+      - run: terraform plan -var-file=envs/dev.tfvars -input=false
